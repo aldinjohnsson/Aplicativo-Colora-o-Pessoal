@@ -35,6 +35,7 @@ import { IrisAnalysisDialog } from './documents/client/IrisAnalysisDialog'
 import type { IrisAnalysisRecord } from './documents/client/irisAnalysisTypes'
 import { cleanClientFiles } from '../../services/cleanupService'
 import { AddManualClientModal } from './AddManualClientModal'
+import { StoreLinkSettings } from './StoreLinkSettings'
 
 // ─── HEIC → JPEG (conversão no navegador) ─────────────────────────────────
 // Cache compartilhado entre todas as instâncias para não reconverter a mesma foto
@@ -2054,6 +2055,7 @@ function ClientsList({ onOpenNav }: { onOpenNav?: () => void }) {
   })
   const [creating, setCreating] = useState(false)
   const [showManualModal, setShowManualModal] = useState(false)
+  const [showStoreLinkModal, setShowStoreLinkModal] = useState(false)
   const [form, setForm] = useState({ full_name: '', email: '', phone: '', birth_date: '', plan_id: '', notes: '' })
   const [themeOpen, setThemeOpen] = useState(false)
   const themeRef = useRef<HTMLDivElement>(null)
@@ -2715,6 +2717,7 @@ function ClientsList({ onOpenNav }: { onOpenNav?: () => void }) {
           theme={t}
         />
       )}
+      {showStoreLinkModal && <StoreLinkSettings onClose={() => setShowStoreLinkModal(false)} />}
       {showManualModal && (
         <AddManualClientModal
           plans={plans}
@@ -2938,6 +2941,20 @@ function ClientsList({ onOpenNav }: { onOpenNav?: () => void }) {
           <button onClick={() => setViewMode('board-compact')} title="Kanban compacto" style={btnStyle(viewMode === 'board-compact')}><Layers size={15} /></button>
           <button onClick={() => setViewMode('list')} title="Lista" style={btnStyle(viewMode === 'list')}><List size={15} /></button>
         </div>
+
+        {/* Botão da loja / descontos (vale para todas as clientes) */}
+        <button
+          onClick={() => setShowStoreLinkModal(true)}
+          title="Botão da loja / descontos no resultado"
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            padding: '6px 11px', borderRadius: 8, border: `1.5px solid ${t.border}`,
+            background: t.surface2, color: t.text2, cursor: 'pointer',
+            fontSize: 13, fontWeight: 600, flexShrink: 0, whiteSpace: 'nowrap',
+          }}
+        >
+          <Tag size={14} /> {!isMobile && 'Loja'}
+        </button>
 
         {/* Botão de cadastro manual */}
         <button

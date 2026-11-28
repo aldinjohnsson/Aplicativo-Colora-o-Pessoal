@@ -6,7 +6,7 @@ import {
   Camera, AlertCircle, FileText, ExternalLink, Download,
   ChevronLeft, ChevronRight, Play, Image as ImageIcon,
   CheckCircle2, ArrowRight, Loader2, ChevronDown, ChevronUp,
-  Package, Sparkles, ZoomIn, ZoomOut, Mic, Pencil, Eye, FolderArchive,
+  Package, Sparkles, ShoppingBag, ZoomIn, ZoomOut, Mic, Pencil, Eye, FolderArchive,
 } from 'lucide-react'
 import JSZip from 'jszip'
 import * as pdfjsLib from 'pdfjs-dist'
@@ -3447,6 +3447,32 @@ function ResultScreen({
     return () => { cancelled = true }
   }, [token])
 
+  // Botão da loja / descontos — configurado pela admin (enabled + nome + link),
+  // vale pra todas as clientes dela. RPC pública por token (sem auth).
+  const [storeLink, setStoreLink] = useState<{ title: string; subtitle: string; cta: string; stores: string[]; image: string; url: string; enabled: boolean } | null>(null)
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const { data, error } = await supabase.rpc('get_client_store_link', { p_token: token })
+        if (cancelled || error || !data) return
+        if (data.enabled && data.url) setStoreLink({
+          enabled: true,
+          title: data.label || '',
+          subtitle: data.subtitle || '',
+          cta: data.cta || '',
+          stores: String(data.stores || '').split(',').map((x: string) => x.trim()).filter(Boolean),
+          image: data.image || '',
+          url: data.url,
+        })
+      } catch (e) {
+        if (!cancelled) console.warn('[ClientPortal] get_client_store_link falhou:', e)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [token])
+
   const handleDownload = async (file: any) => {
     if (downloadingId) return
     setDownloadingId(file.id)
@@ -3978,6 +4004,41 @@ function ResultScreen({
                 </button>
               )
             })}
+          </div>
+        </div>
+      )}
+
+      {/* ── Banner de cupons / lojas — logo abaixo das fotos ── */}
+      {!simulatingMode && !aiPhotoMode && storeLink?.enabled && (
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6">
+          {storeLink.image && (
+            <img src={storeLink.image} alt="" loading="lazy" className="w-full h-auto block" />
+          )}
+          <div className="p-5">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--client-accent-dark)] bg-[var(--client-accent-soft)] rounded-full px-2.5 py-1 mb-2">
+              <Sparkles className="h-3 w-3" /> {language.startsWith('pt') ? 'Exclusivo para você' : 'Exclusive for you'}
+            </span>
+            <h3 className="text-lg font-bold text-gray-900 leading-snug">{storeLink.title}</h3>
+            {storeLink.subtitle && <p className="text-sm text-gray-500 mt-1">{storeLink.subtitle}</p>}
+            {storeLink.stores.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                {storeLink.stores.map(name => (
+                  <span key={name} className="text-xs font-semibold text-[var(--client-accent-dark)] bg-[var(--client-accent-soft)] border border-[var(--client-accent-soft2)] rounded-full px-3 py-1">
+                    {name}
+                  </span>
+                ))}
+              </div>
+            )}
+            <a
+              href={storeLink.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 flex items-center justify-center gap-2 w-full py-3 rounded-xl text-white font-semibold shadow-md hover:shadow-lg hover:brightness-105 transition-all bg-gradient-to-r from-[var(--client-accent-light)] to-[var(--client-accent)] group"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              {storeLink.cta || (language.startsWith('pt') ? 'Ver cupons' : 'See coupons')}
+              <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+            </a>
           </div>
         </div>
       )}
