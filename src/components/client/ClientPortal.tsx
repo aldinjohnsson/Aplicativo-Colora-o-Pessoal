@@ -4012,44 +4012,56 @@ function ResultScreen({
       {/* ── Banner de cupons / lojas — logo abaixo das fotos ── */}
       {!simulatingMode && !aiPhotoMode && storeLink?.enabled && (() => {
         const hasImage = !!storeLink.image
-        const texts = (
-          <>
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--client-accent-dark)] bg-[var(--client-accent-soft)] rounded-full px-2.5 py-1 mb-2">
-              {language.startsWith('pt') ? 'Descontos exclusivos para você' : 'Exclusive discounts for you'}
-            </span>
-            <h3 className="text-lg font-bold text-gray-900 leading-snug">{storeLink.title}</h3>
-            {storeLink.subtitle && <p className="text-sm text-gray-500 mt-1">{storeLink.subtitle}</p>}
-            {storeLink.stores.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mt-3">
-                {storeLink.stores.map(name => (
-                  <span key={name} className="text-xs font-semibold text-[var(--client-accent-dark)] bg-[var(--client-accent-soft)] border border-[var(--client-accent-soft2)] rounded-full px-3 py-1">
-                    {name}
-                  </span>
-                ))}
-              </div>
-            )}
-          </>
+        const pt = language.startsWith('pt')
+        const badge = (
+          <span className="inline-flex max-w-full items-center text-[10px] font-bold uppercase tracking-wide leading-none text-[var(--client-accent-dark)] bg-[var(--client-accent-soft)] rounded-full px-2.5 py-1.5">
+            <span className="truncate">{pt ? 'Descontos exclusivos para você' : 'Exclusive discounts for you'}</span>
+          </span>
+        )
+        const titleBlock = (
+          <div className="min-w-0">
+            <h3 className="text-base sm:text-lg font-bold text-gray-900 leading-snug break-words">{storeLink.title}</h3>
+            {storeLink.subtitle && <p className="text-[13px] sm:text-sm text-gray-500 mt-1 break-words">{storeLink.subtitle}</p>}
+          </div>
+        )
+        const chips = storeLink.stores.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {storeLink.stores.map(name => (
+              <span key={name} className="max-w-full truncate text-xs font-semibold text-[var(--client-accent-dark)] bg-[var(--client-accent-soft)] border border-[var(--client-accent-soft2)] rounded-full px-3 py-1">
+                {name}
+              </span>
+            ))}
+          </div>
         )
         return (
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6">
             <div className="p-4 sm:p-5">
               {hasImage ? (
-                <div className="flex items-start gap-3 sm:gap-4">
-                  {/* Imagem quadrada pequena à esquerda, textos à direita */}
+                /* Mobile: selo em cima (largura toda) → [imagem | título+subtítulo] → lojas (largura toda).
+                   ≥sm: imagem quadrada à esquerda e tudo o mais empilhado à direita. */
+                <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] min-[420px]:grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[7rem_minmax(0,1fr)] gap-x-3 sm:gap-x-4">
+                  <div className="col-span-2 row-start-1 mb-3 sm:col-span-1 sm:col-start-2 sm:mb-2 min-w-0">{badge}</div>
                   <img src={storeLink.image} alt="" loading="lazy"
-                    className="w-20 h-20 sm:w-28 sm:h-28 aspect-square rounded-xl object-cover flex-shrink-0 border border-gray-100" />
-                  <div className="min-w-0 flex-1">{texts}</div>
+                    className="col-start-1 row-start-2 sm:row-start-1 sm:row-span-3 w-full aspect-square self-start rounded-xl object-cover border border-gray-100" />
+                  <div className="col-start-2 row-start-2 min-w-0">{titleBlock}</div>
+                  {chips && <div className="col-span-2 row-start-3 mt-3 sm:col-span-1 sm:col-start-2 min-w-0">{chips}</div>}
                 </div>
-              ) : texts}
+              ) : (
+                <div className="min-w-0">
+                  <div className="mb-3">{badge}</div>
+                  {titleBlock}
+                  {chips && <div className="mt-3">{chips}</div>}
+                </div>
+              )}
               <a
                 href={storeLink.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 flex items-center justify-center gap-2 w-full py-3 rounded-xl text-white font-semibold shadow-md hover:shadow-lg hover:brightness-105 transition-all bg-gradient-to-r from-[var(--client-accent-light)] to-[var(--client-accent)] group"
+                className="mt-4 flex items-center justify-center gap-2 w-full min-h-[44px] px-4 py-3 rounded-xl text-white font-semibold text-sm sm:text-base shadow-md hover:shadow-lg hover:brightness-105 transition-all bg-gradient-to-r from-[var(--client-accent-light)] to-[var(--client-accent)] group"
               >
-                <ShoppingBag className="h-4 w-4" />
-                {storeLink.cta || (language.startsWith('pt') ? 'Ver cupons' : 'See coupons')}
-                <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                <ShoppingBag className="h-4 w-4 flex-shrink-0" />
+                <span className="truncate">{storeLink.cta || (pt ? 'Ver cupons' : 'See coupons')}</span>
+                <ArrowRight className="h-4 w-4 flex-shrink-0 group-hover:translate-x-1 transition-transform" />
               </a>
             </div>
           </div>
