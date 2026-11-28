@@ -29,7 +29,7 @@ export function StoreLinkSettings({ onClose }: { onClose: () => void }) {
       if (user) {
         const { data } = await supabase
           .from('store_link_settings')
-          .select('enabled, label, subtitle, cta_label, stores, image_url, url')
+          .select('enabled, label, subtitle, cta_label, stores, image_url, image_layout, url')
           .eq('admin_id', user.id)
           .maybeSingle()
         if (data) {
@@ -80,6 +80,7 @@ export function StoreLinkSettings({ onClose }: { onClose: () => void }) {
       cta_label: cta.trim() || 'Ver cupons',
       stores: stores.split(',').map(s => s.trim()).filter(Boolean).join(', '),
       image_url: imageUrl,
+      image_layout: 'square',
       url: finalUrl,
       updated_at: new Date().toISOString(),
     })
@@ -131,10 +132,13 @@ export function StoreLinkSettings({ onClose }: { onClose: () => void }) {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Imagem do banner <span className="text-gray-400 font-normal">(opcional)</span></label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Imagem quadrada <span className="text-gray-400 font-normal">(opcional)</span></label>
+              <p className="text-xs text-gray-400 mb-2">
+                Aparece pequena e quadrada, à esquerda do texto. Sugestão: 400 × 400 px.
+              </p>
               {imageUrl ? (
-                <div className="relative rounded-xl overflow-hidden border border-gray-200">
-                  <img src={imageUrl} alt="" className="w-full h-28 object-cover" />
+                <div className="relative rounded-xl overflow-hidden border border-gray-200 bg-gray-50 flex justify-center">
+                  <img src={imageUrl} alt="" className="h-28 w-28 object-cover" />
                   <button onClick={() => { setImageUrl(''); dirty() }} title="Remover imagem"
                     className="absolute top-2 right-2 p-1.5 rounded-full bg-white/90 text-red-600 shadow">
                     <Trash2 className="h-4 w-4" />

@@ -3449,7 +3449,7 @@ function ResultScreen({
 
   // Botão da loja / descontos — configurado pela admin (enabled + nome + link),
   // vale pra todas as clientes dela. RPC pública por token (sem auth).
-  const [storeLink, setStoreLink] = useState<{ title: string; subtitle: string; cta: string; stores: string[]; image: string; url: string; enabled: boolean } | null>(null)
+  const [storeLink, setStoreLink] = useState<{ title: string; subtitle: string; cta: string; stores: string[]; image: string; layout: 'banner' | 'square'; url: string; enabled: boolean } | null>(null)
   useEffect(() => {
     if (!token) return
     let cancelled = false
@@ -3464,6 +3464,7 @@ function ResultScreen({
           cta: data.cta || '',
           stores: String(data.stores || '').split(',').map((x: string) => x.trim()).filter(Boolean),
           image: data.image || '',
+          layout: data.layout === 'square' ? 'square' : 'banner',
           url: data.url,
         })
       } catch (e) {
@@ -4009,14 +4010,12 @@ function ResultScreen({
       )}
 
       {/* ── Banner de cupons / lojas — logo abaixo das fotos ── */}
-      {!simulatingMode && !aiPhotoMode && storeLink?.enabled && (
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6">
-          {storeLink.image && (
-            <img src={storeLink.image} alt="" loading="lazy" className="w-full h-auto block" />
-          )}
-          <div className="p-5">
+      {!simulatingMode && !aiPhotoMode && storeLink?.enabled && (() => {
+        const hasImage = !!storeLink.image
+        const texts = (
+          <>
             <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--client-accent-dark)] bg-[var(--client-accent-soft)] rounded-full px-2.5 py-1 mb-2">
-              <Sparkles className="h-3 w-3" /> {language.startsWith('pt') ? 'Exclusivo para você' : 'Exclusive for you'}
+              {language.startsWith('pt') ? 'Descontos exclusivos para você' : 'Exclusive discounts for you'}
             </span>
             <h3 className="text-lg font-bold text-gray-900 leading-snug">{storeLink.title}</h3>
             {storeLink.subtitle && <p className="text-sm text-gray-500 mt-1">{storeLink.subtitle}</p>}
@@ -4029,19 +4028,33 @@ function ResultScreen({
                 ))}
               </div>
             )}
-            <a
-              href={storeLink.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-4 flex items-center justify-center gap-2 w-full py-3 rounded-xl text-white font-semibold shadow-md hover:shadow-lg hover:brightness-105 transition-all bg-gradient-to-r from-[var(--client-accent-light)] to-[var(--client-accent)] group"
-            >
-              <ShoppingBag className="h-4 w-4" />
-              {storeLink.cta || (language.startsWith('pt') ? 'Ver cupons' : 'See coupons')}
-              <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-            </a>
+          </>
+        )
+        return (
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6">
+            <div className="p-4 sm:p-5">
+              {hasImage ? (
+                <div className="flex items-start gap-3 sm:gap-4">
+                  {/* Imagem quadrada pequena à esquerda, textos à direita */}
+                  <img src={storeLink.image} alt="" loading="lazy"
+                    className="w-20 h-20 sm:w-28 sm:h-28 aspect-square rounded-xl object-cover flex-shrink-0 border border-gray-100" />
+                  <div className="min-w-0 flex-1">{texts}</div>
+                </div>
+              ) : texts}
+              <a
+                href={storeLink.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 flex items-center justify-center gap-2 w-full py-3 rounded-xl text-white font-semibold shadow-md hover:shadow-lg hover:brightness-105 transition-all bg-gradient-to-r from-[var(--client-accent-light)] to-[var(--client-accent)] group"
+              >
+                <ShoppingBag className="h-4 w-4" />
+                {storeLink.cta || (language.startsWith('pt') ? 'Ver cupons' : 'See coupons')}
+                <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+              </a>
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {result.observations && (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 sm:p-5">
