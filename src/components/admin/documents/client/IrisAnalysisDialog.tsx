@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   X, Download, ChevronLeft, Loader2,
-  Image as ImageIcon, AlertCircle, Save, FolderOpen, Eye, Languages, Undo2,
+  Image as ImageIcon, AlertCircle, CheckCircle, Save, FolderOpen, Eye, Languages, Undo2,
 } from 'lucide-react'
 import { documentsService } from '../lib/documentsService'
 import { driveStorage } from '../../../../lib/driveStorage'
@@ -200,7 +200,9 @@ export function IrisAnalysisDialog({
 
   const [savingToResults, setSavingToResults] = useState(false)
   const [resultsError, setResultsError]       = useState<string | null>(null)
-  const [savedToResults, setSavedToResults]   = useState(false)
+  // Horário do último envio bem-sucedido. Fica fixo (não some sozinho) até a
+  // pessoa fechar o aviso ou o dialog.
+  const [savedToResultsAt, setSavedToResultsAt] = useState<string | null>(null)
 
   // ── Overlay de arrastar/pinçar em cima da foto ──────────────────────
   const photoOverlayRef = useRef<HTMLDivElement | null>(null)
@@ -529,6 +531,7 @@ export function IrisAnalysisDialog({
     if (!onSaveToResults) return
     setSavingToResults(true)
     setResultsError(null)
+    setSavedToResultsAt(null)
     try {
       const dataUrl = await renderIrisCardToPng(state)
       const res = await fetch(dataUrl)
@@ -539,8 +542,7 @@ export function IrisAnalysisDialog({
         { type: 'image/png' },
       )
       await onSaveToResults(file)
-      setSavedToResults(true)
-      setTimeout(() => setSavedToResults(false), 2500)
+      setSavedToResultsAt(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))
     } catch (e: any) {
       setResultsError(e?.message || 'Erro ao salvar em Resultados.')
     } finally {
@@ -846,19 +848,6 @@ export function IrisAnalysisDialog({
             <p className="text-sm text-green-700">Salvo! Fechando…</p>
           </div>
         )}
-
-        {resultsError && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 flex items-start gap-2">
-            <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 flex-shrink-0" />
-            <p className="text-sm text-red-700">{resultsError}</p>
-          </div>
-        )}
-        {savedToResults && (
-          <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-2 flex items-center gap-2">
-            <Save className="h-4 w-4 text-green-600 flex-shrink-0" />
-            <p className="text-sm text-green-700">Imagem enviada para a aba Resultado.</p>
-          </div>
-        )}
       </div>
     </>
   )
@@ -907,12 +896,28 @@ export function IrisAnalysisDialog({
         {/* Footer — só no step edit */}
         {step === 'edit' && (
           <div className="px-5 py-3 bg-gray-50 border-t border-gray-100 flex gap-2 justify-end flex-wrap flex-shrink-0">
+            {resultsError && (
+              <div className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-2 flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 flex-shrink-0" />
+                <p className="text-sm text-red-700 flex-1">{resultsError}</p>
+                <button type="button" onClick={() => setResultsError(null)} aria-label="Fechar aviso" className="text-red-400 hover:text-red-600 flex-shrink-0"><X className="h-4 w-4" /></button>
+              </div>
+            )}
+            {savedToResultsAt && (
+              <div className="w-full rounded-xl border border-green-200 bg-green-50 px-4 py-2 flex items-center gap-2">
+                <CheckCircle className="h-4 w-4 text-green-600 flex-shrink-0" />
+                <p className="text-sm text-green-700 flex-1">
+                  <strong>Salvo em Resultados</strong> às {savedToResultsAt}. A imagem já está na aba Resultado.
+                </p>
+                <button type="button" onClick={() => setSavedToResultsAt(null)} aria-label="Fechar aviso" className="text-green-500 hover:text-green-700 flex-shrink-0"><X className="h-4 w-4" /></button>
+              </div>
+            )}
             <Btn variant="outline" onClick={handleDownload} disabled={saving}>
               <Download className="h-3.5 w-3.5" /> Baixar PNG
             </Btn>
             {onSaveToResults && (
               <Btn variant="outline" onClick={handleSaveToResults} loading={savingToResults} disabled={savingToResults}>
-                <ImageIcon className="h-3.5 w-3.5" /> {savedToResults ? 'Enviado' : 'Salvar em Resultados'}
+                <ImageIcon className="h-3.5 w-3.5" /> {savedToResultsAt ? 'Salvo em Resultados ✓' : 'Salvar em Resultados'}
               </Btn>
             )}
             <Btn variant="primary" onClick={handleSave} loading={saving} disabled={saving || saved}>

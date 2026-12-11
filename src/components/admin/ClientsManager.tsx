@@ -4814,6 +4814,26 @@ const normalizeTagOption = (opt: any): { label: string; imagePath: string } => {
 }
 
 // ─── Client Detail ────────────────────────────────────────────────────────
+// Cresce o textarea até caber o texto inteiro (modo "expandido") ou volta ao
+// tamanho normal (rows). Usado como callback ref a cada render.
+const autoGrowRef = (expanded: boolean) => (el: HTMLTextAreaElement | null) => {
+  if (!el) return
+  el.style.height = 'auto'
+  if (expanded) el.style.height = el.scrollHeight + 2 + 'px'
+  else el.style.height = ''
+}
+
+function ExpandToggle({ expanded, onClick, color }: { expanded: boolean; onClick: () => void; color: string }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="mt-1.5 ml-auto flex items-center gap-1 text-xs font-semibold"
+      style={{ background: 'none', border: 'none', cursor: 'pointer', color }}>
+      <ChevronDown className="h-3.5 w-3.5" style={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+      {expanded ? 'Recolher' : 'Expandir para ler tudo'}
+    </button>
+  )
+}
+
 function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
   const { theme: t } = useTheme()
   const { clientId } = useParams<{ clientId: string }>()
@@ -4871,6 +4891,8 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
   const [savingNotes, setSavingNotes] = useState(false)
   const [notesSaved, setNotesSaved] = useState(false)
   const [pendingTitle, setPendingTitle] = useState('')
+  const [expandPending, setExpandPending] = useState(false)
+  const [expandNotes, setExpandNotes] = useState(false)
   const [pendingNote, setPendingNote] = useState('')
   const [savingPending, setSavingPending] = useState(false)
   const [approvingPhotos, setApprovingPhotos] = useState(false)
@@ -5785,14 +5807,18 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
                     <span className="flex items-center gap-1">
                       <Phone className="h-3 w-3 sm:h-3.5 sm:w-3.5 flex-shrink-0" />
                       {client.phone}
-                      <a 
-                        href={whatsappHref(client.phone)} 
-                        target="_blank" 
+                      <a
+                        href={whatsappHref(client.phone)}
+                        target="_blank"
                         rel="noopener noreferrer"
-                        className="ml-0.5 text-green-600 hover:text-green-700"
+                        className="ml-0.5 hover:opacity-80 transition-opacity"
                         title="Enviar mensagem no WhatsApp"
                       >
-                        <MessageSquare className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                        <img
+                          src="/whatsapp.webp"
+                          alt="WhatsApp"
+                          className="h-3 w-3 sm:h-3.5 sm:w-3.5 object-contain"
+                        />
                       </a>
                     </span>
                   )}
@@ -6078,10 +6104,11 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
                   placeholder="Título da pendência (aparece no sino)..."
                   className="w-full px-3 py-2.5 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors mb-2"
                   style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text }} />
-                <textarea value={pendingNote} onChange={e => setPendingNote(e.target.value)} rows={3}
+                <textarea ref={autoGrowRef(expandPending)} value={pendingNote} onChange={e => setPendingNote(e.target.value)} rows={3}
                   placeholder="Detalhes / anotações (opcional — não visível para a cliente)..."
                   className="w-full px-3 py-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none transition-colors"
-                  style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text }} />
+                  style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text, overflow: expandPending ? 'hidden' : undefined }} />
+                <div className="flex"><ExpandToggle expanded={expandPending} onClick={() => setExpandPending(v => !v)} color="#d97706" /></div>
               </div>
 
               {/* Observações internas */}
@@ -6092,9 +6119,10 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
                     {notesSaved ? <><Check className="h-3.5 w-3.5" /> Salvo</> : <><Save className="h-3.5 w-3.5" /> Salvar</>}
                   </Btn>
                 </div>
-                <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Anotações internas (não visível para a cliente)..."
+                <textarea ref={autoGrowRef(expandNotes)} value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Anotações internas (não visível para a cliente)..."
                   className="w-full px-3 py-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 resize-none transition-colors"
-                  style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text }} />
+                  style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text, overflow: expandNotes ? 'hidden' : undefined }} />
+                <div className="flex"><ExpandToggle expanded={expandNotes} onClick={() => setExpandNotes(v => !v)} color={t.text3} /></div>
                 {notes !== (client.notes || '') && <p className="text-xs text-amber-500 mt-1.5 flex items-center gap-1"><AlertTriangle className="h-3 w-3" /> Alterações não salvas</p>}
               </div>
 
