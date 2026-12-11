@@ -5816,10 +5816,14 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
                         href={whatsappHref(client.phone)} 
                         target="_blank" 
                         rel="noopener noreferrer"
-                        className="ml-0.5 text-green-600 hover:text-green-700"
+                        className="ml-0.5 hover:opacity-80 transition-opacity"
                         title="Enviar mensagem no WhatsApp"
                       >
-                        <MessageSquare className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                        <img
+                          src="/whatsapp.webp"
+                          alt="WhatsApp"
+                          className="h-3 w-3 sm:h-3.5 sm:w-3.5 object-contain"
+                        />
                       </a>
                     </span>
                   )}
