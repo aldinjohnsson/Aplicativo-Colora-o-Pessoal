@@ -2026,6 +2026,98 @@ function ReactivateModal({
 }
 
 // ─── Clients List ─────────────────────────────────────────────────────────
+// ─── Sino de pendências ───────────────────────────────────────────────────
+// Mostra quantas clientes estão com pendência aberta. Ao clicar, lista cada
+// uma (nome + anotação); clicar na linha abre a cliente direto e o check
+// marca como resolvida (a notificação sai).
+function PendingBell({ clients, theme: t, onOpen, onResolve }: {
+  clients: Client[]
+  theme: Theme
+  onOpen: (id: string) => void
+  onResolve: (id: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const count = clients.length
+
+  useEffect(() => {
+    if (!open) return
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [open])
+
+  // Fecha sozinho quando a última pendência é resolvida
+  useEffect(() => { if (count === 0) setOpen(false) }, [count])
+
+  const AMBER = '#f59e0b'
+
+  return (
+    <div ref={ref} style={{ position: 'relative', flexShrink: 0 }}>
+      <button
+        onClick={() => setOpen(v => !v)}
+        title={count > 0 ? `${count} pendência${count > 1 ? 's' : ''}` : 'Sem pendências'}
+        style={{
+          position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          width: 32, height: 30, borderRadius: 8,
+          border: `1px solid ${count > 0 ? AMBER : t.border}`,
+          background: count > 0 ? 'rgba(245,158,11,0.12)' : t.surface2,
+          color: count > 0 ? AMBER : t.text2, cursor: 'pointer',
+        }}
+      >
+        <Bell size={15} />
+        {count > 0 && (
+          <span style={{
+            position: 'absolute', top: -6, right: -6, minWidth: 17, height: 17, padding: '0 4px',
+            borderRadius: 9, background: '#ef4444', color: 'white', fontSize: 10, fontWeight: 700,
+            display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box',
+            border: `2px solid ${t.surface}`,
+          }}>{count > 99 ? '99+' : count}</span>
+        )}
+      </button>
+
+      {open && (
+        <div style={{
+          position: 'absolute', right: 0, top: 38, zIndex: 200, width: 320, maxWidth: 'calc(100vw - 24px)',
+          background: t.surface, border: `1px solid ${t.border}`, borderRadius: 10,
+          boxShadow: '0 8px 24px rgba(0,0,0,0.15)', overflow: 'hidden',
+        }}>
+          <div style={{ padding: '10px 14px 6px' }}>
+            <p style={{ margin: 0, fontSize: 10, fontWeight: 700, color: t.text3, textTransform: 'uppercase' as const, letterSpacing: 1 }}>Pendências</p>
+          </div>
+          {count === 0 ? (
+            <p style={{ margin: 0, padding: '14px', fontSize: 12, color: t.text3, textAlign: 'center' }}>Nenhuma pendência 🎉</p>
+          ) : (
+            <div style={{ maxHeight: 360, overflowY: 'auto' }}>
+              {clients.map(c => (
+                <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '9px 10px 9px 14px', borderTop: `1px solid ${t.border}` }}>
+                  <button
+                    onClick={() => { setOpen(false); onOpen(c.id) }}
+                    style={{ flex: 1, minWidth: 0, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
+                    title="Abrir cliente"
+                  >
+                    <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.full_name}</p>
+                    {c.pending_note && (
+                      <p style={{ margin: '2px 0 0', fontSize: 11, color: t.text3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } as React.CSSProperties}>{c.pending_note}</p>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => onResolve(c.id)}
+                    title="Marcar como resolvido"
+                    style={{ flexShrink: 0, width: 28, height: 28, borderRadius: 8, border: `1px solid ${t.border}`, background: t.surface2, color: '#16a34a', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Check size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ClientsList({ onOpenNav }: { onOpenNav?: () => void }) {
   const [clients, setClients] = useState<Client[]>([])
   const [plans, setPlans] = useState<Plan[]>([])
@@ -2636,6 +2728,19 @@ function ClientsList({ onOpenNav }: { onOpenNav?: () => void }) {
 
   const activeClients = useMemo(() => clients.filter(c => !c.is_archived), [clients])
   const archivedClients = useMemo(() => clients.filter(c => c.is_archived), [clients])
+  // Clientes com pendência aberta (mais antigas primeiro) — alimenta o sino.
+  const pendingClients = useMemo(
+    () => activeClients
+      .filter(c => c.is_pending)
+      .sort((a, b) => (a.pending_at || '').localeCompare(b.pending_at || '')),
+    [activeClients]
+  )
+  const handleResolvePending = async (id: string) => {
+    // optimistic: o número do sino já cai na hora
+    setClients(prev => prev.map(c => c.id === id ? { ...c, is_pending: false, pending_at: null } : c))
+    try { await adminService.resolveClientPending(id) }
+    catch (e: any) { alert(e.message); silentLoad() }
+  }
 
   const filteredActive = useMemo(() => {
     let list = activeClients
@@ -2911,6 +3016,13 @@ function ClientsList({ onOpenNav }: { onOpenNav?: () => void }) {
         </div>
 
         <div style={{ flex: 1 }} />
+
+        <PendingBell
+          clients={pendingClients}
+          theme={t}
+          onOpen={id => navigate(`/admin/clients/${id}`)}
+          onResolve={handleResolvePending}
+        />
 
         <div ref={themeRef} style={{ position: 'relative', flexShrink: 0 }}>
           <button onClick={() => setThemeOpen(v => !v)} title="Tema"
@@ -4757,6 +4869,8 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
   const [notes, setNotes] = useState('')
   const [savingNotes, setSavingNotes] = useState(false)
   const [notesSaved, setNotesSaved] = useState(false)
+  const [pendingNote, setPendingNote] = useState('')
+  const [savingPending, setSavingPending] = useState(false)
   const [approvingPhotos, setApprovingPhotos] = useState(false)
   const [showRejection, setShowRejection] = useState(false)
   const [rejectingPhotos, setRejectingPhotos] = useState(false)
@@ -4840,6 +4954,7 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
     }
     setData(detail)
     setNotes(detail.client.notes || '')
+    setPendingNote(detail.client.pending_note || '')
     if (detail.result) setResultForm({
       observations: detail.result.observations || '',
       custom_link_url: (detail.result as any).custom_link_url || '',
@@ -4975,6 +5090,22 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
     setSavingNotes(true)
     try { await adminService.updateClient(clientId!, { notes } as any); setNotesSaved(true); setTimeout(() => setNotesSaved(false), 2000) }
     catch (e: any) { alert(e.message) } finally { setSavingNotes(false) }
+  }
+
+  const handleMarkPending = async () => {
+    setSavingPending(true)
+    try {
+      const { pending_at } = await adminService.setClientPending(clientId!, pendingNote)
+      setData((d: any) => d ? { ...d, client: { ...d.client, is_pending: true, pending_note: pendingNote.trim() || null, pending_at } } : d)
+    } catch (e: any) { alert(e.message) } finally { setSavingPending(false) }
+  }
+
+  const handleResolvePending = async () => {
+    setSavingPending(true)
+    try {
+      await adminService.resolveClientPending(clientId!)
+      setData((d: any) => d ? { ...d, client: { ...d.client, is_pending: false, pending_at: null } } : d)
+    } catch (e: any) { alert(e.message) } finally { setSavingPending(false) }
   }
 
   const handleStartEditName = () => {
@@ -5919,6 +6050,31 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
                 ) : (
                   <p className="text-sm" style={{ color: t.text3 }}>Nenhum prazo definido</p>
                 )}
+              </div>
+
+              {/* Pendência (aparece no sino do painel) */}
+              <div className="rounded-xl p-5" style={{ background: t.surface, border: client.is_pending ? '1.5px solid #f59e0b' : `1px solid ${t.border}` }}>
+                <div className="flex items-center justify-between mb-3 gap-2">
+                  <h3 className="font-semibold flex items-center gap-2" style={{ color: t.text }}>
+                    <Bell className="h-4 w-4" style={{ color: client.is_pending ? '#f59e0b' : t.text3 }} /> Pendência
+                    {client.is_pending && <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: 'rgba(245,158,11,0.15)', color: '#d97706' }}>Em aberto</span>}
+                  </h3>
+                  <div className="flex items-center gap-2">
+                    {client.is_pending && (
+                      <Btn variant="green" size="sm" onClick={handleResolvePending} loading={savingPending}>
+                        <Check className="h-3.5 w-3.5" /> Resolvido
+                      </Btn>
+                    )}
+                    <Btn variant="outline" size="sm" onClick={handleMarkPending} loading={savingPending}
+                      disabled={client.is_pending && pendingNote.trim() === (client.pending_note || '').trim()}>
+                      {client.is_pending ? <><Save className="h-3.5 w-3.5" /> Salvar</> : <><AlertCircle className="h-3.5 w-3.5" /> Marcar pendência</>}
+                    </Btn>
+                  </div>
+                </div>
+                <textarea value={pendingNote} onChange={e => setPendingNote(e.target.value)} rows={3}
+                  placeholder="O que está pendente? (qualquer anotação — não visível para a cliente)..."
+                  className="w-full px-3 py-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none transition-colors"
+                  style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text }} />
               </div>
 
               {/* Observações internas */}
