@@ -8,7 +8,8 @@
 //   GET  /status       — admin: retorna se está conectado
 //   POST /disconnect   — admin: remove credenciais
 //   POST /set-root     — admin: define pasta raiz no Drive
-//   POST /upload       — cliente (portal_token) ou admin (kind=admin_photo|composition + JWT): envia foto pro Drive
+//   POST /upload       — cliente (portal_token) ou admin (kind=admin_photo|composition|pending_image + JWT): envia foto pro Drive
+//   POST /delete-pending-image — admin (JWT): apaga do Drive uma imagem anexada a uma pendência
 //   GET  /file-proxy   — cliente (portal_token) ou admin (JWT): download de client_result_files com nome/Content-Disposition corretos
 //   GET  /photo-proxy  — admin (JWT): proxy de download de foto do Drive sem CORS
 //   POST /cleanup      — cron: apaga pastas de clientes finalizados há N+ dias
@@ -398,7 +399,7 @@ Deno.serve(async (req: Request) => {
     // ─── POST /upload ──────────────────────────────────────────────────────
     if (req.method === 'POST' && path === '/upload') {
       const form       = await req.formData()
-      const kind       = String(form.get('kind') ?? 'photo') as 'photo' | 'ai_photo' | 'result_file' | 'form_image' | 'admin_photo' | 'composition' | 'ms_color_ia' | 'ms_color_ia_ref' | 'instruction_media'
+      const kind       = String(form.get('kind') ?? 'photo') as 'photo' | 'ai_photo' | 'result_file' | 'form_image' | 'admin_photo' | 'composition' | 'ms_color_ia' | 'ms_color_ia_ref' | 'instruction_media' | 'pending_image'
       const categoryId = form.get('category_id') ? String(form.get('category_id')) : null
       // Lote de fotos IA: '0' = NAO apagar fotos anteriores da categoria
       // (fotos 2..N do mesmo lote). Ausente ou '1' = apaga (1a foto do lote
@@ -581,6 +582,61 @@ Deno.serve(async (req: Request) => {
           photoName:     safeName,
           url:           publicUrl,
           downloadUrl:   publicUrl,
+        })
+      }
+
+      // ── Caminho imagens de PENDÊNCIA (kind='pending_image') ─────────────
+      // Prints/fotos anexados a uma pendência interna da cliente (só o admin
+      // vê). Ficam em Drive > "MS Color IA" > "Pendências" — fora da pasta da
+      // cliente, então o cron de limpeza (que apaga a pasta da cliente após
+      // N dias) NÃO leva as imagens junto. Sem makeAnyoneReader: o painel
+      // exibe via /photo-proxy autenticado. Não insere em client_photos; o
+      // front guarda o driveFileId em clients.pending_images.
+      // O nome do arquivo leva o id da cliente (pend_<clientId>_...) — a rota
+      // /delete-pending-image usa esse prefixo pra só apagar o que é dela.
+      if (kind === 'pending_image') {
+        const authUser = await getAuthUser(req)
+        if (!authUser) return json({ error: 'Não autenticado' }, 401)
+
+        const clientId = form.get('client_id') ? String(form.get('client_id')) : null
+        if (!clientId) return json({ error: 'client_id obrigatório' }, 400)
+
+        const { data: client } = await sb
+          .from('clients')
+          .select('id, admin_id')
+          .eq('id', clientId)
+          .maybeSingle()
+        if (!client) return json({ error: 'Cliente não encontrado' }, 404)
+        if (client.admin_id !== authUser.id) return json({ error: 'Acesso negado' }, 403)
+
+        let accessToken: string, rootFolderId: string | null
+        try {
+          const t = await getAdminToken(sb, authUser.id)
+          accessToken  = t.accessToken
+          rootFolderId = t.rootFolderId
+        } catch (e: any) {
+          return json({ error: e.message }, 412)
+        }
+
+        const iaFolderId   = await findOrCreateFolder(accessToken, 'MS Color IA', rootFolderId, false)
+        const pendFolderId = await findOrCreateFolder(accessToken, 'Pendências', iaFolderId, false)
+
+        const safeName = `pend_${client.id}_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+        const bytes    = new Uint8Array(await file.arrayBuffer())
+        const uploaded = await uploadToDrive(accessToken, {
+          name:     safeName,
+          mimeType: file.type || 'image/jpeg',
+          parents:  [pendFolderId],
+          body:     bytes,
+        })
+
+        return json({
+          ok:            true,
+          driveFileId:   uploaded.id,
+          driveFolderId: pendFolderId,
+          photoName:     safeName,
+          url:           `https://drive.google.com/thumbnail?id=${uploaded.id}&sz=w2000`,
+          downloadUrl:   `https://drive.google.com/uc?export=download&id=${uploaded.id}`,
         })
       }
 
@@ -1181,6 +1237,51 @@ if (req.method === 'POST' && path === '/replace-media') {
 
   return json({ ok: true, driveFileId: uploaded.id })
 }
+
+    // ─── POST /delete-pending-image ────────────────────────────────────────
+    // Apaga do Drive uma imagem anexada a uma pendência. Segurança: só apaga
+    // se a cliente é do admin logado E o arquivo se chama pend_<clientId>_*
+    // (ou seja, foi criado por kind='pending_image' pra ESSA cliente).
+    if (req.method === 'POST' && path === '/delete-pending-image') {
+      const user = await getAuthUser(req)
+      if (!user) return json({ error: 'Não autenticado' }, 401)
+
+      const body = await req.json().catch(() => ({})) as { client_id?: string; drive_file_id?: string }
+      if (!body.client_id || !body.drive_file_id) {
+        return json({ error: 'client_id e drive_file_id obrigatórios' }, 400)
+      }
+
+      const sb = adminSb()
+      const { data: client } = await sb
+        .from('clients')
+        .select('id, admin_id')
+        .eq('id', body.client_id)
+        .maybeSingle()
+      if (!client) return json({ error: 'Cliente não encontrado' }, 404)
+      if (client.admin_id !== user.id) return json({ error: 'Acesso negado' }, 403)
+
+      let accessToken: string
+      try {
+        const t = await getAdminToken(sb, user.id)
+        accessToken = t.accessToken
+      } catch (e: any) {
+        return json({ error: e.message }, 412)
+      }
+
+      const metaRes = await fetch(
+        `${DRIVE_API}/files/${encodeURIComponent(body.drive_file_id)}?fields=name`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      )
+      if (metaRes.status === 404) return json({ ok: true }) // já não existe
+      if (!metaRes.ok) return json({ error: `Drive meta: ${metaRes.status}` }, 500)
+      const meta = await metaRes.json() as { name?: string }
+      if (!meta.name || !meta.name.startsWith(`pend_${client.id}_`)) {
+        return json({ error: 'Arquivo não é uma imagem de pendência desta cliente' }, 403)
+      }
+
+      await deleteFromDrive(accessToken, body.drive_file_id)
+      return json({ ok: true })
+    }
 
     // ─── POST /cleanup ─────────────────────────────────────────────────────
     //

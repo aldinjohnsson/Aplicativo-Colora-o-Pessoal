@@ -100,6 +100,15 @@ export interface PhotoCategory {
   checklist_items?: string[] | null
 }
 
+/** Imagem anexada a uma pendência (arquivo privado no Drive, exibido via photo-proxy). */
+export interface PendingImage {
+  driveFileId: string
+  name: string
+  size: number
+  type: string
+  added_at: string
+}
+
 export interface Client {
   id: string
   token: string
@@ -141,6 +150,8 @@ export interface Client {
   pending_note?: string | null
   /** Quando a pendência foi marcada (ordena a lista do sino). */
   pending_at?: string | null
+  /** Imagens anexadas à pendência (prints, fotos...). Só visível no painel. */
+  pending_images?: PendingImage[] | null
 }
 
 
@@ -708,6 +719,12 @@ export const adminService = {
     return { pending_at }
   },
 
+  /** Grava a lista completa de imagens anexadas à pendência (os arquivos ficam no Drive). */
+  async savePendingImages(id: string, images: PendingImage[]): Promise<void> {
+    const { error } = await supabase.from('clients').update({ pending_images: images }).eq('id', id)
+    if (error) throw error
+  },
+
   /** Resolve a pendência: sai do sino. Título e anotação são mantidos nos campos. */
   async resolveClientPending(id: string): Promise<void> {
     const { error } = await supabase
@@ -764,6 +781,18 @@ export const adminService = {
       .from('client_result_files')
       .select('storage_path')
       .eq('client_id', id)
+
+    // Imagens anexadas à pendência ficam no Drive, fora da pasta da cliente
+    // (o cleanup automático não alcança) — apaga aqui, best-effort.
+    const { data: pendingRow } = await supabase
+      .from('clients')
+      .select('pending_images')
+      .eq('id', id)
+      .maybeSingle()
+    for (const img of ((pendingRow as any)?.pending_images || []) as PendingImage[]) {
+      if (!img?.driveFileId) continue
+      try { await driveStorage.deletePendingImage({ clientId: id, driveFileId: img.driveFileId }) } catch {}
+    }
 
     // Legado: limpa arquivos antigos do Supabase Storage (fotos sem drive_file_id)
     const legacyPhotos  = (photos      || []).filter(p => p.storage_path).map(p => p.storage_path)

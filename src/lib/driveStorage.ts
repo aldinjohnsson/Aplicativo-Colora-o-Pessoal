@@ -263,6 +263,37 @@ export const driveStorage = {
     return r.json()
   },
 
+  /**
+   * Upload de imagem anexada a uma PENDÊNCIA (só o admin vê).
+   * Salva em Drive > "MS Color IA" > "Pendências" (privado — exibir via
+   * fetchPhotoBlob). O front guarda o driveFileId em clients.pending_images.
+   */
+  async uploadPendingImage(opts: { clientId: string; file: File }): Promise<DriveUploadResult> {
+    const fd = new FormData()
+    fd.append('client_id', opts.clientId)
+    fd.append('kind', 'pending_image')
+    fd.append('file', opts.file)
+
+    const r = await authedFetch('/upload', { method: 'POST', body: fd })
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}))
+      throw new Error(j.error || `Upload falhou: HTTP ${r.status}`)
+    }
+    return r.json()
+  },
+
+  /** Apaga do Drive uma imagem de pendência (só funciona pra arquivos pend_<clientId>_*). */
+  async deletePendingImage(opts: { clientId: string; driveFileId: string }): Promise<void> {
+    const r = await authedFetch('/delete-pending-image', {
+      method: 'POST',
+      body: JSON.stringify({ client_id: opts.clientId, drive_file_id: opts.driveFileId }),
+    })
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}))
+      throw new Error(j.error || `Falha ao apagar imagem: HTTP ${r.status}`)
+    }
+  },
+
   // ─── Photo proxy ──────────────────────────────────────────────────────
   //
   // Baixa uma foto do Drive pelo servidor (Edge Function) para evitar

@@ -36,6 +36,7 @@ import type { IrisAnalysisRecord } from './documents/client/irisAnalysisTypes'
 import { cleanClientFiles } from '../../services/cleanupService'
 import { AddManualClientModal } from './AddManualClientModal'
 import { StoreLinkSettings } from './StoreLinkSettings'
+import { PendingImages } from './PendingImages'
 
 // ─── HEIC → JPEG (conversão no navegador) ─────────────────────────────────
 // Cache compartilhado entre todas as instâncias para não reconverter a mesma foto
@@ -5125,6 +5126,10 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
     } catch (e: any) { alert(e.message) } finally { setSavingPending(false) }
   }
 
+  const handlePendingImagesChange = (imgs: import('../../lib/services').PendingImage[]) => {
+    setData((d: any) => d ? { ...d, client: { ...d.client, pending_images: imgs } } : d)
+  }
+
   const handleResolvePending = async () => {
     setSavingPending(true)
     try {
@@ -5807,18 +5812,14 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
                     <span className="flex items-center gap-1">
                       <Phone className="h-3 w-3 sm:h-3.5 sm:w-3.5 flex-shrink-0" />
                       {client.phone}
-                      <a
-                        href={whatsappHref(client.phone)}
-                        target="_blank"
+                      <a 
+                        href={whatsappHref(client.phone)} 
+                        target="_blank" 
                         rel="noopener noreferrer"
-                        className="ml-0.5 hover:opacity-80 transition-opacity"
+                        className="ml-0.5 text-green-600 hover:text-green-700"
                         title="Enviar mensagem no WhatsApp"
                       >
-                        <img
-                          src="/whatsapp.webp"
-                          alt="WhatsApp"
-                          className="h-3 w-3 sm:h-3.5 sm:w-3.5 object-contain"
-                        />
+                        <MessageSquare className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                       </a>
                     </span>
                   )}
@@ -6082,7 +6083,7 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
               </div>
 
               {/* Pendência (aparece no sino do painel) */}
-              <div className="rounded-xl p-5" style={{ background: t.surface, border: client.is_pending ? '1.5px solid #f59e0b' : `1px solid ${t.border}` }}>
+              <div data-pending-card className="rounded-xl p-5" style={{ background: t.surface, border: client.is_pending ? '1.5px solid #f59e0b' : `1px solid ${t.border}` }}>
                 <div className="flex items-center justify-between mb-3 gap-2">
                   <h3 className="font-semibold flex items-center gap-2" style={{ color: t.text }}>
                     <Bell className="h-4 w-4" style={{ color: client.is_pending ? '#f59e0b' : t.text3 }} /> Pendência
@@ -6109,6 +6110,12 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
                   className="w-full px-3 py-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none transition-colors"
                   style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text, overflow: expandPending ? 'hidden' : undefined }} />
                 <div className="flex"><ExpandToggle expanded={expandPending} onClick={() => setExpandPending(v => !v)} color="#d97706" /></div>
+                <PendingImages
+                  clientId={clientId!}
+                  images={client.pending_images || []}
+                  onChange={handlePendingImagesChange}
+                  theme={t}
+                />
               </div>
 
               {/* Observações internas */}
