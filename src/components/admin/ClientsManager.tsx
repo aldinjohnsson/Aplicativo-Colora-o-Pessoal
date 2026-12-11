@@ -2090,24 +2090,25 @@ function PendingBell({ clients, theme: t, onOpen, onResolve }: {
           ) : (
             <div style={{ maxHeight: 360, overflowY: 'auto' }}>
               {clients.map(c => (
-                <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '9px 10px 9px 14px', borderTop: `1px solid ${t.border}` }}>
-                  <button
-                    onClick={() => { setOpen(false); onOpen(c.id) }}
-                    style={{ flex: 1, minWidth: 0, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
-                    title="Abrir cliente"
-                  >
-                    <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.full_name}</p>
-                    {c.pending_note && (
-                      <p style={{ margin: '2px 0 0', fontSize: 11, color: t.text3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } as React.CSSProperties}>{c.pending_note}</p>
-                    )}
-                  </button>
-                  <button
-                    onClick={() => onResolve(c.id)}
-                    title="Marcar como resolvido"
-                    style={{ flexShrink: 0, width: 28, height: 28, borderRadius: 8, border: `1px solid ${t.border}`, background: t.surface2, color: '#16a34a', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <Check size={15} />
-                  </button>
+                <div key={c.id} style={{ padding: '10px 14px', borderTop: `1px solid ${t.border}` }}>
+                  <p style={{ margin: 0, fontSize: 11, color: t.text3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.full_name}</p>
+                  <p style={{ margin: '2px 0 0', fontSize: 13, fontWeight: 700, color: t.text, lineHeight: 1.3 }}>
+                    {c.pending_title || c.pending_note || 'Pendência sem título'}
+                  </p>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                    <button
+                      onClick={() => { setOpen(false); onOpen(c.id) }}
+                      style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '6px 8px', borderRadius: 8, border: `1px solid ${t.border}`, background: t.surface2, color: t.text2, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
+                    >
+                      <Eye size={13} /> Ver pendência
+                    </button>
+                    <button
+                      onClick={() => onResolve(c.id)}
+                      style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '6px 8px', borderRadius: 8, border: '1px solid #16a34a', background: 'rgba(22,163,74,0.10)', color: '#16a34a', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
+                    >
+                      <Check size={13} /> Resolvido
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -4869,6 +4870,7 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
   const [notes, setNotes] = useState('')
   const [savingNotes, setSavingNotes] = useState(false)
   const [notesSaved, setNotesSaved] = useState(false)
+  const [pendingTitle, setPendingTitle] = useState('')
   const [pendingNote, setPendingNote] = useState('')
   const [savingPending, setSavingPending] = useState(false)
   const [approvingPhotos, setApprovingPhotos] = useState(false)
@@ -4954,6 +4956,7 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
     }
     setData(detail)
     setNotes(detail.client.notes || '')
+    setPendingTitle(detail.client.pending_title || '')
     setPendingNote(detail.client.pending_note || '')
     if (detail.result) setResultForm({
       observations: detail.result.observations || '',
@@ -5095,8 +5098,8 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
   const handleMarkPending = async () => {
     setSavingPending(true)
     try {
-      const { pending_at } = await adminService.setClientPending(clientId!, pendingNote)
-      setData((d: any) => d ? { ...d, client: { ...d.client, is_pending: true, pending_note: pendingNote.trim() || null, pending_at } } : d)
+      const { pending_at } = await adminService.setClientPending(clientId!, pendingTitle, pendingNote)
+      setData((d: any) => d ? { ...d, client: { ...d.client, is_pending: true, pending_title: pendingTitle.trim() || null, pending_note: pendingNote.trim() || null, pending_at } } : d)
     } catch (e: any) { alert(e.message) } finally { setSavingPending(false) }
   }
 
@@ -6066,13 +6069,17 @@ function ClientDetail({ onOpenNav }: { onOpenNav?: () => void }) {
                       </Btn>
                     )}
                     <Btn variant="outline" size="sm" onClick={handleMarkPending} loading={savingPending}
-                      disabled={client.is_pending && pendingNote.trim() === (client.pending_note || '').trim()}>
+                      disabled={!pendingTitle.trim() || (client.is_pending && pendingTitle.trim() === (client.pending_title || '').trim() && pendingNote.trim() === (client.pending_note || '').trim())}>
                       {client.is_pending ? <><Save className="h-3.5 w-3.5" /> Salvar</> : <><AlertCircle className="h-3.5 w-3.5" /> Marcar pendência</>}
                     </Btn>
                   </div>
                 </div>
+                <input value={pendingTitle} onChange={e => setPendingTitle(e.target.value)} maxLength={80}
+                  placeholder="Título da pendência (aparece no sino)..."
+                  className="w-full px-3 py-2.5 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors mb-2"
+                  style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text }} />
                 <textarea value={pendingNote} onChange={e => setPendingNote(e.target.value)} rows={3}
-                  placeholder="O que está pendente? (qualquer anotação — não visível para a cliente)..."
+                  placeholder="Detalhes / anotações (opcional — não visível para a cliente)..."
                   className="w-full px-3 py-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none transition-colors"
                   style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text }} />
               </div>

@@ -135,6 +135,8 @@ export interface Client {
   // ── Pendência interna (sino de notificação do painel) ──
   /** true = existe uma pendência aberta pra esta cliente (conta no sino). */
   is_pending?: boolean
+  /** Título curto da pendência (é o que aparece na lista do sino). */
+  pending_title?: string | null
   /** Anotação livre sobre a pendência. Não aparece pra cliente. */
   pending_note?: string | null
   /** Quando a pendência foi marcada (ordena a lista do sino). */
@@ -603,7 +605,7 @@ export const adminService = {
         'form_rejection_reason, form_rejected_at, photos_rejection_reason, photos_rejected_at, ' +
         'admin_id, stage_timestamps, drive_folder_id, drive_purged_at, contrast_layout, ' +
         'is_archived, archived_reason, analysis_expires_at, whatsapp_opt_in, whatsapp_opt_in_at, ' +
-        'is_pending, pending_note, pending_at, ' +
+        'is_pending, pending_title, pending_note, pending_at, ' +
         'plan:plans(id, name, deadline_days, analysis_expiration_days, is_active, description, created_at)'
       )
       .order('created_at', { ascending: false })
@@ -696,17 +698,17 @@ export const adminService = {
   },
 
   /** Marca (ou atualiza) a pendência de uma cliente. Entra na contagem do sino. */
-  async setClientPending(id: string, note: string): Promise<{ pending_at: string }> {
+  async setClientPending(id: string, title: string, note: string): Promise<{ pending_at: string }> {
     const pending_at = new Date().toISOString()
     const { error } = await supabase
       .from('clients')
-      .update({ is_pending: true, pending_note: note.trim() || null, pending_at })
+      .update({ is_pending: true, pending_title: title.trim() || null, pending_note: note.trim() || null, pending_at })
       .eq('id', id)
     if (error) throw error
     return { pending_at }
   },
 
-  /** Resolve a pendência: sai do sino. A anotação é mantida no campo. */
+  /** Resolve a pendência: sai do sino. Título e anotação são mantidos nos campos. */
   async resolveClientPending(id: string): Promise<void> {
     const { error } = await supabase
       .from('clients')
