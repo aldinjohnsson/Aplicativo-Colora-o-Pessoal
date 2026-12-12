@@ -1,7 +1,7 @@
 // src/components/admin/ClientsManager.tsx
 // KanbanBoard integrado com dados reais do Supabase
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Routes, Route, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -2039,13 +2039,43 @@ function PendingBell({ clients, theme: t, onOpen, onResolve }: {
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const btnRef = useRef<HTMLButtonElement>(null)
+  const [pos, setPos] = useState({ top: 0, left: 12, width: 320 })
   const count = clients.length
+
+  // Posiciona o dropdown em relação à TELA (não ao sino): no mobile o sino
+  // não fica na borda direita, então `right: 0` fazia o painel estourar a
+  // tela para a esquerda. Aqui ele sempre fica dentro dos limites.
+  const computePos = useCallback(() => {
+    const r = btnRef.current?.getBoundingClientRect()
+    if (!r) return
+    const margin = 12
+    const width = Math.min(320, window.innerWidth - margin * 2)
+    let left = r.right - width
+    left = Math.max(margin, Math.min(left, window.innerWidth - width - margin))
+    setPos({ top: r.bottom + 6, left, width })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    computePos()
+    window.addEventListener('resize', computePos)
+    window.addEventListener('orientationchange', computePos)
+    return () => {
+      window.removeEventListener('resize', computePos)
+      window.removeEventListener('orientationchange', computePos)
+    }
+  }, [open, computePos])
 
   useEffect(() => {
     if (!open) return
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    const h = (e: MouseEvent | TouchEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
     document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
+    document.addEventListener('touchstart', h)
+    return () => {
+      document.removeEventListener('mousedown', h)
+      document.removeEventListener('touchstart', h)
+    }
   }, [open])
 
   // Fecha sozinho quando a última pendência é resolvida
@@ -2056,6 +2086,7 @@ function PendingBell({ clients, theme: t, onOpen, onResolve }: {
   return (
     <div ref={ref} style={{ position: 'relative', flexShrink: 0 }}>
       <button
+        ref={btnRef}
         onClick={() => setOpen(v => !v)}
         title={count > 0 ? `${count} pendência${count > 1 ? 's' : ''}` : 'Sem pendências'}
         style={{
@@ -2079,7 +2110,7 @@ function PendingBell({ clients, theme: t, onOpen, onResolve }: {
 
       {open && (
         <div style={{
-          position: 'absolute', right: 0, top: 38, zIndex: 200, width: 320, maxWidth: 'calc(100vw - 24px)',
+          position: 'fixed', top: pos.top, left: pos.left, width: pos.width, zIndex: 200,
           background: t.surface, border: `1px solid ${t.border}`, borderRadius: 10,
           boxShadow: '0 8px 24px rgba(0,0,0,0.15)', overflow: 'hidden',
         }}>
@@ -2089,7 +2120,7 @@ function PendingBell({ clients, theme: t, onOpen, onResolve }: {
           {count === 0 ? (
             <p style={{ margin: 0, padding: '14px', fontSize: 12, color: t.text3, textAlign: 'center' }}>Nenhuma pendência 🎉</p>
           ) : (
-            <div style={{ maxHeight: 360, overflowY: 'auto' }}>
+            <div style={{ maxHeight: `calc(100dvh - ${pos.top}px - 24px)`, overflowY: 'auto', WebkitOverflowScrolling: 'touch' } as React.CSSProperties}>
               {clients.map(c => (
                 <div key={c.id} style={{ padding: '10px 14px', borderTop: `1px solid ${t.border}` }}>
                   <p style={{ margin: 0, fontSize: 11, color: t.text3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.full_name}</p>
